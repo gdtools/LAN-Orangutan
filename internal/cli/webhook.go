@@ -24,7 +24,7 @@ GET /api/webhooks.
 A webhook is a URL that gets a JSON POST when a device event happens:
   new         a device is seen for the first time
   unexpected  a device not marked expected comes online
-  missing     an expected device has not been seen for 10 minutes
+  missing     an expected device was online before the scan and is not found now
   moved       a device shows up at a new IP address
 
 Telegram, Discord, Slack, ntfy, Gotify, Apprise and Home Assistant work by

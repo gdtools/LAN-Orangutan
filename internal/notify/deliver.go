@@ -23,9 +23,6 @@ type Store interface {
 	GetDevices() map[string]*types.Device
 	GetWebhooks() []types.Webhook
 	RecordWebhookResult(id string, result types.WebhookResult) error
-	// AdvanceMissingCheck records now as the time of the latest missing check
-	// and returns the previous one (zero if there was none).
-	AdvanceMissingCheck(now time.Time) time.Time
 }
 
 const (
@@ -98,6 +95,7 @@ type Scan struct {
 	store  Store
 	before map[string]*types.Device
 	at     time.Time
+	cidrs  []string
 }
 
 // Begin records the device list before a scan.
@@ -105,10 +103,22 @@ func (n *Notifier) Begin(store Store) *Scan {
 	return &Scan{n: n, store: store, before: store.GetDevices(), at: time.Now()}
 }
 
+// SetNetworks records which networks the scan successfully covered, so only
+// devices inside them can be marked offline when the scan does not find them.
+func (s *Scan) SetNetworks(cidrs []string) {
+	s.cidrs = append([]string(nil), cidrs...)
+}
+
 // logSink is the optional part of a store that persists device logs. Keeping
 // it separate from Store lets the webhook tests use a store without logs.
 type logSink interface {
 	AppendDeviceLogs([]types.DeviceLog) error
+}
+
+// presenceStore is the optional part of a store that keeps each device's
+// online flag up to date with the latest scan.
+type presenceStore interface {
+	ApplyScanPresence(scanStart time.Time, cidrs []string) error
 }
 
 // Finish compares the device list with the one recorded by Begin, checks for
@@ -120,13 +130,15 @@ func (s *Scan) Finish() []Change {
 	now := time.Now()
 	after := s.store.GetDevices()
 	changes := Detect(s.before, after, s.at, now)
-	since := s.store.AdvanceMissingCheck(now)
-	changes = append(changes, DetectMissing(after, since, now)...)
+	changes = append(changes, DetectMissing(s.before, after, s.at, now)...)
 	changes = s.n.dedupe(changes, now)
 	if sink, ok := s.store.(logSink); ok {
-		if logs := DetectLogs(s.before, after, s.at, now); len(logs) > 0 {
+		if logs := DetectLogs(s.before, after, s.at, now, s.cidrs); len(logs) > 0 {
 			_ = sink.AppendDeviceLogs(logs)
 		}
+	}
+	if presence, ok := s.store.(presenceStore); ok {
+		_ = presence.ApplyScanPresence(s.at, s.cidrs)
 	}
 	if len(changes) > 0 {
 		s.n.dispatch(s.store, changes)

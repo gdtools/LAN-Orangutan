@@ -33,13 +33,13 @@ func TestPrivateMAC(t *testing.T) {
 	}
 }
 
-func TestIsOnlineUsesOnlineWindow(t *testing.T) {
-	fresh := &Device{LastSeen: time.Now().Add(-2 * time.Minute)}
-	if !fresh.IsOnline() {
-		t.Error("device seen 2 minutes ago should be online")
+func TestIsOnlineFollowsScanPresence(t *testing.T) {
+	online := &Device{Online: true}
+	if !online.IsOnline() {
+		t.Error("a device the latest scan found should be online")
 	}
-	stale := &Device{LastSeen: time.Now().Add(-OnlineWindow - time.Minute)}
-	if stale.IsOnline() {
-		t.Error("device not seen within OnlineWindow should be offline")
+	offline := &Device{LastSeen: time.Now()}
+	if offline.IsOnline() {
+		t.Error("a device the latest scan did not find should be offline")
 	}
 }

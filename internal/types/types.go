@@ -104,10 +104,14 @@ type Device struct {
 	// online device that is not expected is "unexpected"; an expected device that
 	// has gone offline is "missing". Like the other curated fields, it is
 	// preserved across scans and protects the device from automatic cleanup.
-	Expected     bool      `json:"expected,omitempty"`
-	FirstSeen    time.Time `json:"first_seen"`
-	LastSeen     time.Time `json:"last_seen"`
-	ResponseTime *float64  `json:"response_time,omitempty"`
+	Expected  bool      `json:"expected,omitempty"`
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
+	// Online reports whether the latest scan that covered this device found
+	// it. There are only two states: a device found by the scan is online and
+	// one that was online before but not found by this scan is offline at once.
+	Online       bool     `json:"online,omitempty"`
+	ResponseTime *float64 `json:"response_time,omitempty"`
 
 	// AddressHistory lists earlier IPs this device (matched by its MAC) was seen
 	// at, oldest first. Empty for a device that has never changed address.
@@ -148,16 +152,10 @@ func (d *Device) HasPrivateMAC() bool {
 	return PrivateMAC(d.MAC)
 }
 
-// OnlineWindow is how long after it was last seen a device still counts as
-// online. There are only two states, online and offline: a device not seen
-// within this window is offline. It is a little longer than the default
-// five-minute scan interval so a present device does not flicker offline
-// between scans.
-const OnlineWindow = 10 * time.Minute
-
-// IsOnline returns true if the device was seen within OnlineWindow.
+// IsOnline reports whether the device was found by the latest scan that
+// covered it. Online and offline are the only two states.
 func (d *Device) IsOnline() bool {
-	return time.Since(d.LastSeen) < OnlineWindow
+	return d.Online
 }
 
 // Snapshot is a saved copy of the device list at a point in time, so the network

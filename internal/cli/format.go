@@ -33,8 +33,8 @@ func yesNo(b bool) string {
 }
 
 // deviceStatus is the word the web interface and the API use for whether a
-// device is here now: "online" when it answered within the last 10 minutes, the
-// same rule as the API's "online" field.
+// device is here now: "online" when the latest scan found it, the same rule as
+// the API's "online" field.
 func deviceStatus(d *types.Device) string {
 	if d.IsOnline() {
 		return "online"

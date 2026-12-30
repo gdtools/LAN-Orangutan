@@ -242,6 +242,7 @@ func (s *Storage) mergeDiscoveredLocked(discovered []types.Device, now time.Time
 			existing.WebUI = d.WebUI
 			existing.Risks = d.Risks
 			existing.LastSeen = now
+			existing.Online = true
 			continue
 		}
 
@@ -338,6 +339,7 @@ func (s *Storage) storeNewLocked(d *types.Device, now time.Time) {
 		d.FirstSeen = now
 	}
 	d.LastSeen = now
+	d.Online = true
 	s.devices[d.IP] = d
 }
 

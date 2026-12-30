@@ -25,8 +25,8 @@ const (
 	// EventUnexpected fires when a device that is not marked expected comes
 	// online: either new, or back after being offline.
 	EventUnexpected = "device.unexpected"
-	// EventMissing fires when an expected device goes offline, meaning it has
-	// not been seen for OnlineWindow.
+	// EventMissing fires when an expected device goes offline: it was online
+	// in the previous scan and the current scan did not find it.
 	EventMissing = "device.missing"
 	// EventMoved fires when a device, matched by its MAC, shows up at a new IP.
 	EventMoved = "device.moved"
@@ -36,10 +36,6 @@ const (
 
 // AllEvents lists the events a webhook can subscribe to, in display order.
 var AllEvents = []string{EventNew, EventUnexpected, EventMissing, EventMoved}
-
-// offlineAfter matches types.Device.IsOnline: a device not seen for this long
-// counts as offline.
-const offlineAfter = types.OnlineWindow
 
 // Change is one device event found by comparing two device lists.
 type Change struct {
@@ -99,8 +95,11 @@ func ShortEvent(e string) string {
 	return strings.TrimPrefix(e, "device.")
 }
 
-func onlineAt(d *types.Device, at time.Time) bool {
-	return at.Sub(d.LastSeen) < offlineAfter
+// seenInScan reports whether a scan that started at scanStart found the
+// device. Storage stamps LastSeen with the time a device is found, so a device
+// the scan found has a LastSeen at or after the scan start.
+func seenInScan(d *types.Device, scanStart time.Time) bool {
+	return d != nil && !d.LastSeen.IsZero() && !d.LastSeen.Before(scanStart)
 }
 
 // Detect compares the device list from before a scan (taken at beforeAt) with
@@ -151,7 +150,7 @@ func Detect(before, after map[string]*types.Device, beforeAt, afterAt time.Time)
 		}
 		// Unexpected means "came online", so a device that was already online
 		// before the scan does not fire again however many scans see it.
-		if !cur.Expected && onlineAt(cur, afterAt) && (prior == nil || !onlineAt(prior, beforeAt)) {
+		if !cur.Expected && seenInScan(cur, beforeAt) && (prior == nil || !prior.Online) {
 			changes = append(changes, Change{Event: EventUnexpected, Device: *cur, Time: afterAt})
 		}
 	}
@@ -192,32 +191,32 @@ func movedFrom(cur *types.Device, before map[string]*types.Device, since time.Ti
 	return ""
 }
 
-// DetectMissing returns a missing event for every expected device that crossed
-// the offline threshold in the window (since, now]. Checking a window rather
-// than "is it offline now" is what makes the event fire once per
-// disappearance: the next check starts where this one ended. A zero since
-// means there has never been a check, which is a baseline and reports nothing,
-// so turning notifications on does not replay every device already gone.
-func DetectMissing(devices map[string]*types.Device, since, now time.Time) []Change {
-	if since.IsZero() || !now.After(since) {
-		return nil
-	}
-	ips := make([]string, 0, len(devices))
-	for ip := range devices {
+// DetectMissing returns a missing event for every expected device that was
+// online before the scan (before) and was not found by it (after). Because the
+// previous online state is what it compares, the event fires once per
+// disappearance: after the scan the device is offline, so the next scan sees it
+// was already offline and reports nothing.
+func DetectMissing(before, after map[string]*types.Device, beforeAt, now time.Time) []Change {
+	ips := make([]string, 0, len(after))
+	for ip := range after {
 		ips = append(ips, ip)
 	}
 	sort.Strings(ips)
 
 	var changes []Change
 	for _, ip := range ips {
-		d := devices[ip]
-		if !d.Expected || d.LastSeen.IsZero() {
+		d := after[ip]
+		if !d.Expected || ephemeral(d) || seenInScan(d, beforeAt) {
 			continue
 		}
-		crossed := d.LastSeen.Add(offlineAfter)
-		if crossed.After(since) && !crossed.After(now) {
-			changes = append(changes, Change{Event: EventMissing, Device: *d, Time: now})
+		prior := before[ip]
+		if prior != nil && d.MAC != "" && prior.MAC != "" && !strings.EqualFold(prior.MAC, d.MAC) {
+			prior = nil
 		}
+		if prior == nil || !prior.Online {
+			continue
+		}
+		changes = append(changes, Change{Event: EventMissing, Device: *d, Time: now})
 	}
 	return changes
 }

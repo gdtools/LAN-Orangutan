@@ -217,9 +217,8 @@ func (h *Handler) handleDevices(w http.ResponseWriter, r *http.Request) {
 }
 
 // deviceOut is a device as the API returns it: the stored record plus whether
-// it is online now, which a script would otherwise have to work out from
-// last_seen and the 10-minute rule itself, and whether its MAC is a private
-// (locally administered) one that may change.
+// the latest scan found it, and whether its MAC is a private (locally
+// administered) one that may change.
 type deviceOut struct {
 	*types.Device
 	Online     bool `json:"online"`
@@ -569,7 +568,12 @@ func (h *Handler) handleScan(w http.ResponseWriter, r *http.Request) {
 	// Tell the webhooks what this scan changed, once it is over. Started only
 	// now, past every check that can reject the request, so a refused scan
 	// never advances the notifier's state.
-	defer notify.Begin(h.store).Finish()
+	scan := notify.Begin(h.store)
+	var scannedCIDRs []string
+	defer func() {
+		scan.SetNetworks(scannedCIDRs)
+		scan.Finish()
+	}()
 
 	// Perform scan
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
@@ -593,6 +597,7 @@ func (h *Handler) handleScan(w http.ResponseWriter, r *http.Request) {
 		h.error(w, http.StatusInternalServerError, "failed to save devices")
 		return
 	}
+	scannedCIDRs = append(scannedCIDRs, cidr)
 
 	// Update last scan time
 	h.store.SetLastScan(cidr, time.Now())
@@ -635,19 +640,23 @@ func (h *Handler) scanAllNetworks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The networks that completed and the ones that did not, for the ARP-table
+	// pass below.
+	var scannedCIDRs, failedCIDRs []string
+
 	// Tell the webhooks what this scan changed, once it is over (see
 	// handleScan for why this waits until the request is accepted).
-	defer notify.Begin(h.store).Finish()
+	scan := notify.Begin(h.store)
+	defer func() {
+		scan.SetNetworks(scannedCIDRs)
+		scan.Finish()
+	}()
 
 	result := scanAllResult{
 		Networks:     make([]networkScanSummary, 0, len(detected)),
 		NetworkCount: len(detected),
 		Timestamp:    time.Now(),
 	}
-
-	// The networks that completed and the ones that did not, for the ARP-table
-	// pass below.
-	var scannedCIDRs, failedCIDRs []string
 
 	for _, n := range detected {
 		summary := networkScanSummary{Network: n.CIDR}

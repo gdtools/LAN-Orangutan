@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"net"
 	"sort"
 	"strings"
 	"time"
@@ -12,14 +13,23 @@ import (
 // log. It compares the device list from before a scan (at beforeAt) with the
 // list after it (at afterAt), the same way Detect does for webhooks.
 //
-// An online entry is recorded when a device is seen online now but was not
-// online before the scan, including the first time a device is discovered. An
-// offline entry is recorded for every device that is offline now (not seen for
-// OnlineWindow), stamped when it crossed the threshold. The store ignores an
-// offline entry when the device's newest log entry is already offline, so
-// repeating it on every scan fills in devices that were already offline
-// without piling up duplicates.
-func DetectLogs(before, after map[string]*types.Device, beforeAt, afterAt time.Time) []types.DeviceLog {
+// A device found by this scan is online; an online entry is recorded when it
+// was not online before the scan (including the first time a device is
+// discovered). A device that was online before the scan and was not found by
+// it goes offline at once: an offline entry stamped at afterAt is recorded,
+// and the device's online flag is cleared by storage. Only devices inside one
+// of cidrs can go offline, so a scan of one network does not affect another;
+// an empty cidrs records no offline transitions. A device that was already
+// offline stays offline, and is stamped with its last sighting only when it
+// has no offline entry yet so older installs fill in their log once.
+func DetectLogs(before, after map[string]*types.Device, beforeAt, afterAt time.Time, cidrs []string) []types.DeviceLog {
+	nets := make([]*net.IPNet, 0, len(cidrs))
+	for _, c := range cidrs {
+		if _, n, err := net.ParseCIDR(c); err == nil {
+			nets = append(nets, n)
+		}
+	}
+
 	ips := make([]string, 0, len(after))
 	for ip := range after {
 		ips = append(ips, ip)
@@ -45,7 +55,10 @@ func DetectLogs(before, after map[string]*types.Device, beforeAt, afterAt time.T
 			}
 		}
 
-		if onlineAt(cur, afterAt) && (prior == nil || !onlineAt(prior, beforeAt)) {
+		seen := seenInScan(cur, beforeAt)
+		priorOnline := prior != nil && prior.Online
+
+		if seen && !priorOnline {
 			logs = append(logs, types.DeviceLog{
 				IP:    cur.IP,
 				MAC:   cur.MAC,
@@ -54,14 +67,37 @@ func DetectLogs(before, after map[string]*types.Device, beforeAt, afterAt time.T
 			})
 		}
 
-		if !cur.LastSeen.IsZero() && !onlineAt(cur, afterAt) {
-			logs = append(logs, types.DeviceLog{
-				IP:    cur.IP,
-				MAC:   cur.MAC,
-				Event: types.DeviceLogOffline,
-				Time:  cur.LastSeen.Add(offlineAfter),
-			})
+		if !seen && inCIDRs(ip, nets) {
+			if priorOnline {
+				logs = append(logs, types.DeviceLog{
+					IP:    cur.IP,
+					MAC:   cur.MAC,
+					Event: types.DeviceLogOffline,
+					Time:  afterAt,
+				})
+			} else if prior != nil && !prior.LastSeen.IsZero() {
+				logs = append(logs, types.DeviceLog{
+					IP:    cur.IP,
+					MAC:   cur.MAC,
+					Event: types.DeviceLogOffline,
+					Time:  prior.LastSeen,
+				})
+			}
 		}
 	}
 	return logs
+}
+
+// inCIDRs reports whether ip belongs to one of nets.
+func inCIDRs(ip string, nets []*net.IPNet) bool {
+	parsed := net.ParseIP(ip)
+	if parsed == nil {
+		return false
+	}
+	for _, n := range nets {
+		if n.Contains(parsed) {
+			return true
+		}
+	}
+	return false
 }

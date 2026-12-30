@@ -419,70 +419,55 @@ html:not([data-theme="light"]):not([data-theme="dark"]) .theme-toggle .theme-ico
     border-top: 1px solid var(--border-color);
 }
 
-/* Network Cards */
-.network-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 1rem;
-    /* Cards in the same row stretch to a shared height so their bottoms line
-       up instead of sitting at ragged levels. Each card then pushes its action
-       button to that shared bottom edge (see .net-scan / .tailscale-actions),
-       so a shorter card reads as intentional rather than half-empty. */
-    align-items: stretch;
+/* Networks: one compact row per network, so the list takes a line each
+   instead of a grid of tall cards. */
+.network-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
 }
 
-.net-card {
+.net-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.75rem;
+    padding: 0.55rem 1rem;
     background: var(--glass);
     backdrop-filter: var(--blur);
     -webkit-backdrop-filter: var(--blur);
     border: 1px solid var(--border-color);
-    border-radius: var(--radius-lg);
-    padding: 1.1rem 1.2rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    border-radius: var(--radius-md);
     transition: var(--transition);
 }
 
-.net-card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--card-shadow-lg);
+.net-row:hover {
     border-color: color-mix(in srgb, var(--accent-primary) 40%, var(--border-color));
+    box-shadow: var(--card-shadow);
 }
 
-.net-card-top {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-}
-
-/* Accent-tinted icon chip replaces the old full-width stripe on top of the
-   card: it carries the same colour cue with far less visual weight. */
-.net-icon {
+.net-row .net-icon {
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
     color: var(--accent-primary);
 }
 
-.net-card.tailscale .net-icon {
+.net-row.tailscale .net-icon {
     background: color-mix(in srgb, var(--accent-secondary) 14%, transparent);
     color: var(--accent-secondary);
 }
 
 .net-name {
     font-weight: 600;
-    font-size: 1rem;
-    flex: 1 1 auto;
+    font-size: 0.95rem;
+    flex: 0 1 auto;
     min-width: 0;
-    /* Network names are short, meaningful labels (e.g. "Tailscale VPN", which
-       we feature as native), so wrap to a second line rather than truncating.
-       A featured name must never be cut down to "Tailscal...". */
     overflow-wrap: anywhere;
     line-height: 1.25;
 }
@@ -491,12 +476,9 @@ html:not([data-theme="light"]):not([data-theme="dark"]) .theme-toggle .theme-ico
    beside the badge rather than pushing the badge down; only a single word
    wider than the room it has is split. */
 .net-name:has(.net-rename) {
-    flex: 1 1 0;
     overflow-wrap: break-word;
 }
 
-/* Keep the status badge at its natural size so it never steals room from the
-   name or gets squeezed itself. */
 /* The network name is a button that renames it: the plain name, then a
    quiet pencil drawn over no-break spaces, so the line can never break
    between the last word and the pencil. The pencil hangs into the row's gap
@@ -530,37 +512,33 @@ html:not([data-theme="light"]):not([data-theme="dark"]) .theme-toggle .theme-ico
     outline-offset: 2px;
 }
 
-/* While renaming, the box takes a row of its own so there is room to type;
-   the badges move under it until the name is saved. */
-.net-card-top:has(.net-name-input) {
-    flex-wrap: wrap;
+/* While renaming, the box takes a row of its own so there is room to type. */
+.net-row:has(.net-name-input) {
     row-gap: 0.4rem;
 }
 
 .net-name:has(.net-name-input) {
-    flex-basis: 100%;
+    flex: 1 1 100%;
 }
 
 .net-name-input {
     width: 100%;
     min-width: 0;
     font-weight: 600;
-    font-size: 1rem;
+    font-size: 0.95rem;
     padding: 0.2rem 0.45rem;
 }
 
-.net-card-top .status-badge {
+.net-row .status-badge {
     flex: 0 0 auto;
 }
 
-/* The old label/value rows became a single inline meta line: less vertical
-   space, no dashed spec-sheet look. */
 .net-meta {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 0.4rem;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     color: var(--text-secondary);
 }
 
@@ -588,21 +566,20 @@ html:not([data-theme="light"]):not([data-theme="dark"]) .theme-toggle .theme-ico
 
 .net-mono {
     font-family: 'SF Mono', 'Fira Code', monospace;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     /* An IPv6 address has no spaces to wrap at; let it break wherever it must
-       rather than run out of the card. */
+       rather than run out of the row. */
     overflow-wrap: anywhere;
     min-width: 0;
 }
 
 .net-scan {
-    align-self: flex-start;
+    align-self: center;
 }
 
-/* On a plain network card the scan button is the footer: push it to the card's
-   bottom edge so buttons line up across cards of differing content height. */
-.net-card > .net-scan {
-    margin-top: auto;
+/* The scan button sits at the right edge of its row. */
+.net-row > .net-scan {
+    margin-left: auto;
 }
 
 /* Stat strip: one slim summary row that replaces the four boxed stat cards,
@@ -1959,6 +1936,14 @@ html.modal-open {
     background: var(--bg-secondary);
 }
 
+/* Buttons at the top of a long dialog (the device editor): same bar, above
+   the fields instead of below them, so Save stays in reach without scrolling. */
+.modal-footer.modal-footer-top {
+    border-top: none;
+    border-bottom: 1px solid var(--border-color);
+    padding: 0.75rem 1.5rem;
+}
+
 /* Toast */
 .toast {
     position: fixed;
@@ -2641,16 +2626,13 @@ img.login-logo {
 
 /* Tailscale connect/disconnect */
 .tailscale-actions {
-    /* Same footer treatment as a plain card's scan button: sink the Tailscale
-       action group (with its message line just below) to the card's bottom. */
-    margin-top: auto;
+    margin-left: auto;
     display: flex;
     gap: 0.5rem;
 }
 
-/* Feedback line under the Tailscale buttons: the sign-in link, or an error. */
+/* Feedback line beside the Tailscale buttons: the sign-in link, or an error. */
 .tailscale-message {
-    margin-top: 0.75rem;
     font-size: 0.85rem;
     color: var(--text-secondary);
     line-height: 1.4;

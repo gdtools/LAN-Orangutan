@@ -57,7 +57,9 @@ func runScan(cmd *cobra.Command, args []string) error {
 	// deliveries, with a limit so an unreachable webhook cannot hang the
 	// command.
 	events := notify.Begin(store)
+	var scanned []string
 	defer func() {
+		events.SetNetworks(scanned)
 		events.Finish()
 		if !notify.Wait(time.Minute) {
 			fmt.Fprintln(os.Stderr, "Some webhook notifications were still being sent and were abandoned.")
@@ -111,7 +113,6 @@ func runScan(cmd *cobra.Command, args []string) error {
 
 	// The networks that completed, for the ARP-table pass below, and the ones
 	// that did not, with the reason, reported once that pass has had its say.
-	var scanned []string
 	type failure struct{ cidr, reason string }
 	var failed []failure
 

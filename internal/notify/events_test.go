@@ -41,7 +41,7 @@ func TestDetect(t *testing.T) {
 	offline := scanStart.Add(-3 * time.Hour)
 	seenNow := scanEnd
 
-	known := types.Device{IP: "10.0.0.1", MAC: "aa:aa:aa:aa:aa:01", LastSeen: online}
+	known := types.Device{IP: "10.0.0.1", MAC: "aa:aa:aa:aa:aa:01", LastSeen: online, Online: true}
 
 	tests := []struct {
 		name   string
@@ -109,7 +109,7 @@ func TestDetect(t *testing.T) {
 		},
 		{
 			name:   "device without a MAC at a new IP is new",
-			before: devs(types.Device{IP: "10.0.0.1", LastSeen: online}),
+			before: devs(types.Device{IP: "10.0.0.1", LastSeen: online, Online: true}),
 			after:  devs(types.Device{IP: "10.0.0.1", LastSeen: seenNow}, types.Device{IP: "10.0.0.2", LastSeen: seenNow}),
 			want:   []string{"device.new 10.0.0.2", "device.unexpected 10.0.0.2"},
 		},
@@ -139,10 +139,10 @@ func TestDetect(t *testing.T) {
 // Running the same comparison again after a scan has already been reported
 // must find nothing: each event is one transition, not a state.
 func TestDetectNoRepeatOnNextScan(t *testing.T) {
-	before := devs(types.Device{IP: "10.0.0.1", MAC: "aa:aa:aa:aa:aa:01", LastSeen: t0.Add(-5 * time.Minute)})
+	before := devs(types.Device{IP: "10.0.0.1", MAC: "aa:aa:aa:aa:aa:01", LastSeen: t0.Add(-5 * time.Minute), Online: true})
 	after1 := devs(
-		types.Device{IP: "10.0.0.1", MAC: "aa:aa:aa:aa:aa:01", LastSeen: t0},
-		types.Device{IP: "10.0.0.5", MAC: "bb:bb:bb:bb:bb:05", LastSeen: t0},
+		types.Device{IP: "10.0.0.1", MAC: "aa:aa:aa:aa:aa:01", LastSeen: t0, Online: true},
+		types.Device{IP: "10.0.0.5", MAC: "bb:bb:bb:bb:bb:05", LastSeen: t0, Online: true},
 	)
 	if got := Detect(before, after1, t0.Add(-time.Second), t0); len(got) != 2 {
 		t.Fatalf("first scan: want new+unexpected, got %v", eventsOf(got))
@@ -158,55 +158,48 @@ func TestDetectNoRepeatOnNextScan(t *testing.T) {
 }
 
 func TestDetectMissing(t *testing.T) {
-	exp := func(ip string, lastSeen time.Time) types.Device {
-		return types.Device{IP: ip, Expected: true, LastSeen: lastSeen}
-	}
+	scanStart := t0
+	scanEnd := t0.Add(30 * time.Second)
+	onlineBefore := types.Device{IP: "10.0.0.1", Expected: true, LastSeen: t0.Add(-5 * time.Minute), Online: true}
 	tests := []struct {
-		name       string
-		devices    map[string]*types.Device
-		since, now time.Time
-		want       []string
+		name          string
+		before, after map[string]*types.Device
+		want          []string
 	}{
 		{
-			name:    "crossed the threshold since the last check",
-			devices: devs(exp("10.0.0.1", t0.Add(-12*time.Minute))),
-			since:   t0.Add(-5 * time.Minute), now: t0,
-			want: []string{"device.missing 10.0.0.1"},
+			name:   "expected device online before and not found now",
+			before: devs(onlineBefore),
+			after:  devs(onlineBefore),
+			want:   []string{"device.missing 10.0.0.1"},
 		},
 		{
-			name:    "already missing at the last check",
-			devices: devs(exp("10.0.0.1", t0.Add(-2*time.Hour))),
-			since:   t0.Add(-5 * time.Minute), now: t0,
-			want: []string{},
+			name:   "expected device still found now",
+			before: devs(onlineBefore),
+			after:  devs(types.Device{IP: "10.0.0.1", Expected: true, LastSeen: scanEnd, Online: true}),
+			want:   []string{},
 		},
 		{
-			name:    "still online",
-			devices: devs(exp("10.0.0.1", t0.Add(-2*time.Minute))),
-			since:   t0.Add(-5 * time.Minute), now: t0,
-			want: []string{},
+			name:   "expected device already offline before",
+			before: devs(types.Device{IP: "10.0.0.1", Expected: true, LastSeen: t0.Add(-time.Hour)}),
+			after:  devs(types.Device{IP: "10.0.0.1", Expected: true, LastSeen: t0.Add(-time.Hour)}),
+			want:   []string{},
 		},
 		{
-			name:    "not expected",
-			devices: devs(types.Device{IP: "10.0.0.1", LastSeen: t0.Add(-12 * time.Minute)}),
-			since:   t0.Add(-5 * time.Minute), now: t0,
-			want: []string{},
+			name:   "not expected",
+			before: devs(types.Device{IP: "10.0.0.1", LastSeen: t0.Add(-5 * time.Minute), Online: true}),
+			after:  devs(types.Device{IP: "10.0.0.1", LastSeen: t0.Add(-5 * time.Minute), Online: true}),
+			want:   []string{},
 		},
 		{
-			name:    "no previous check is a baseline",
-			devices: devs(exp("10.0.0.1", t0.Add(-62*time.Minute))),
-			since:   time.Time{}, now: t0,
-			want: []string{},
-		},
-		{
-			name:    "crossed while nothing was checking (server was down)",
-			devices: devs(exp("10.0.0.1", t0.Add(-3*time.Hour))),
-			since:   t0.Add(-4 * time.Hour), now: t0,
-			want: []string{"device.missing 10.0.0.1"},
+			name:   "first scan of an empty inventory is a baseline",
+			before: devs(),
+			after:  devs(types.Device{IP: "10.0.0.1", Expected: true, LastSeen: scanEnd, Online: true}),
+			want:   []string{},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := eventsOf(DetectMissing(tt.devices, tt.since, tt.now))
+			got := eventsOf(DetectMissing(tt.before, tt.after, scanStart, scanEnd))
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
@@ -214,19 +207,26 @@ func TestDetectMissing(t *testing.T) {
 	}
 }
 
-// Consecutive checks cover consecutive windows, so a device crossing the
-// threshold is reported by exactly one of them.
+// Missing fires once per disappearance: after the scan that missed it the
+// device is offline, so the next scan sees it was already offline.
 func TestDetectMissingFiresOncePerDisappearance(t *testing.T) {
-	devices := devs(types.Device{IP: "10.0.0.1", Expected: true, LastSeen: t0})
+	dev := types.Device{IP: "10.0.0.1", Expected: true, LastSeen: t0.Add(-5 * time.Minute), Online: true}
+	before := devs(dev)
+	after := devs(dev)
+	start := t0
 	fired := 0
-	prev := t0
-	for i := 1; i <= 30; i++ {
-		now := t0.Add(time.Duration(i) * 5 * time.Minute)
-		fired += len(DetectMissing(devices, prev, now))
-		prev = now
+	for i := 0; i < 5; i++ {
+		changes := DetectMissing(before, after, start, start.Add(30*time.Second))
+		fired += len(changes)
+		// Storage clears Online when a scan misses the device.
+		for _, d := range after {
+			d.Online = false
+		}
+		before = devs(types.Device{IP: dev.IP, Expected: true, LastSeen: dev.LastSeen})
+		start = start.Add(5 * time.Minute)
 	}
 	if fired != 1 {
-		t.Fatalf("missing fired %d times over 2.5 hours, want 1", fired)
+		t.Fatalf("missing fired %d times over 5 scans, want 1", fired)
 	}
 }
 
@@ -307,8 +307,8 @@ func TestDetectAddressesChangingHands(t *testing.T) {
 
 	t.Run("two devices swap addresses", func(t *testing.T) {
 		before := devs(
-			types.Device{IP: "10.0.0.10", MAC: "08:00:00:00:00:01", Label: "TV", Expected: true, LastSeen: online},
-			types.Device{IP: "10.0.0.20", MAC: "08:00:00:00:00:02", Label: "Printer", Expected: true, LastSeen: online},
+			types.Device{IP: "10.0.0.10", MAC: "08:00:00:00:00:01", Label: "TV", Expected: true, LastSeen: online, Online: true},
+			types.Device{IP: "10.0.0.20", MAC: "08:00:00:00:00:02", Label: "Printer", Expected: true, LastSeen: online, Online: true},
 		)
 		after := devs(
 			types.Device{IP: "10.0.0.10", MAC: "08:00:00:00:00:02", Label: "Printer", Expected: true, LastSeen: scanEnd, AddressHistory: moved("10.0.0.20")},
@@ -323,7 +323,7 @@ func TestDetectAddressesChangingHands(t *testing.T) {
 
 	t.Run("a labelled device comes back after its address was taken", func(t *testing.T) {
 		before := devs(
-			types.Device{IP: "10.0.0.20", MAC: "08:00:00:00:00:04", LastSeen: online},
+			types.Device{IP: "10.0.0.20", MAC: "08:00:00:00:00:04", LastSeen: online, Online: true},
 		)
 		after := devs(
 			types.Device{IP: "10.0.0.20", MAC: "08:00:00:00:00:04", LastSeen: scanEnd},
@@ -338,7 +338,7 @@ func TestDetectAddressesChangingHands(t *testing.T) {
 
 	t.Run("a different device at a known address is new", func(t *testing.T) {
 		before := devs(
-			types.Device{IP: "10.0.0.10", MAC: "08:00:00:00:00:01", Label: "TV", Expected: true, LastSeen: online},
+			types.Device{IP: "10.0.0.10", MAC: "08:00:00:00:00:01", Label: "TV", Expected: true, LastSeen: online, Online: true},
 		)
 		after := devs(
 			types.Device{IP: "10.0.0.10", MAC: "08:00:00:00:00:09", LastSeen: scanEnd},

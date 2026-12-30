@@ -165,38 +165,24 @@ orangutan export out.csv</code></pre>
         <!-- Networks Section -->
         <section class="section">
             <h2 class="section-title">{{t $.Lang "dashboard.networks.title"}}</h2>
-            <div class="network-cards">
-                {{/* Tailscale gets its own card below, and its interface is a
+            <div class="network-list">
+                {{/* Tailscale gets its own row below, and its interface is a
                      single-address /32 that there is no point sweeping, so it is
                      skipped here rather than shown twice. */}}
                 {{range .Networks}}{{if not .IsTailscale}}
-                <div class="net-card">
-                    <div class="net-card-top">
-                        <span class="net-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14 0"/><path d="M8.5 16.1a6 6 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 20 0"/><line x1="12" y1="19.5" x2="12.01" y2="19.5"/></svg></span>
-                        {{/* The name is the rename button. A long name wraps between
-                             words beside the badge, and the pencil drawn after it
-                             stays with the last word. A span with a button role,
-                             not a <button>, because a button is laid out as a box
-                             of its own and could not share a line with that glue. */}}
-                        <span class="net-name"><span role="button" tabindex="0" class="net-rename" data-cidr="{{.CIDR}}" data-name="{{.Name}}" onclick="renameNetwork(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();renameNetwork(this)}" aria-description="{{t $.Lang "dashboard.networks.rename"}}" data-tip="{{t $.Lang "dashboard.networks.rename"}}"><span class="net-name-text" data-auto="{{.FriendlyName}}">{{if .Name}}{{.Name}}{{else}}{{.FriendlyName}}{{end}}</span></span></span>
-                        <span class="status-badge online">{{t $.Lang "dashboard.networks.active"}}</span>
-                    </div>
-                    <div class="net-meta">
+                <div class="net-row">
+                    <span class="net-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14 0"/><path d="M8.5 16.1a6 6 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 20 0"/><line x1="12" y1="19.5" x2="12.01" y2="19.5"/></svg></span>
+                    <span class="net-name"><span role="button" tabindex="0" class="net-rename" data-cidr="{{.CIDR}}" data-name="{{.Name}}" onclick="renameNetwork(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();renameNetwork(this)}" aria-description="{{t $.Lang "dashboard.networks.rename"}}" data-tip="{{t $.Lang "dashboard.networks.rename"}}"><span class="net-name-text" data-auto="{{.FriendlyName}}">{{if .Name}}{{.Name}}{{else}}{{.FriendlyName}}{{end}}</span></span></span>
+                    <span class="status-badge online">{{t $.Lang "dashboard.networks.active"}}</span>
+                    <span class="net-meta">
                         <span class="net-mono">{{.CIDR}}</span>
-                        {{/* The IPv6 tag sits with the address it describes, which
-                             leaves the top row the same on every card and gives
-                             the name the room it needs (#61). */}}
                         {{if .IsIPv6}}<span class="net-tag">IPv6</span>{{end}}
                         <span class="net-sep">&middot;</span>
                         <span>{{.Interface}}</span>
-                    </div>
-                    <div class="net-meta net-meta-muted">{{$p := tparts $.Lang "dashboard.networks.you" "ip"}}{{index $p 0}}<span class="net-mono">{{.IP}}</span>{{index $p 1}}</div>
-                    {{/* An IPv6 subnet holds 2^64 addresses, so it is never swept.
-                         Say so on the card rather than leaving a button that
-                         behaves differently from its neighbour without explaining
-                         why. */}}
+                    </span>
+                    <span class="net-meta net-meta-muted">{{$p := tparts $.Lang "dashboard.networks.you" "ip"}}{{index $p 0}}<span class="net-mono">{{.IP}}</span>{{index $p 1}}</span>
                     {{if .IsIPv6}}
-                    <div class="net-meta net-meta-muted">{{t $.Lang "dashboard.networks.ipv6TooLarge"}}</div>
+                    <span class="net-meta net-meta-muted">{{t $.Lang "dashboard.networks.ipv6TooLarge"}}</span>
                     <button class="btn btn-primary btn-sm net-scan" onclick="scanNetwork('{{.CIDR}}')">{{t $.Lang "dashboard.networks.findDevices"}}</button>
                     {{else}}
                     <button class="btn btn-primary btn-sm net-scan" onclick="scanNetwork('{{.CIDR}}')">{{t $.Lang "dashboard.networks.scanNetwork"}}</button>
@@ -205,32 +191,27 @@ orangutan export out.csv</code></pre>
                 {{end}}{{end}}
 
                 {{if and .Tailscale.Installed .Tailscale.Running}}
-                <div class="net-card tailscale">
-                    <div class="net-card-top">
-                        <span class="net-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
-                        <span class="net-name">{{t $.Lang "dashboard.networks.tailscale"}}</span>
-                        <span class="status-badge {{if .Tailscale.Connected}}online{{else}}offline{{end}}">{{tailscaleStatus $.Lang .Tailscale}}</span>
-                    </div>
-                    {{/* The IP and peer list linger from the last session after
-                         Tailscale is stopped, so only show them while connected. */}}
+                <div class="net-row tailscale">
+                    <span class="net-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                    <span class="net-name">{{t $.Lang "dashboard.networks.tailscale"}}</span>
+                    <span class="status-badge {{if .Tailscale.Connected}}online{{else}}offline{{end}}">{{tailscaleStatus $.Lang .Tailscale}}</span>
                     {{if .Tailscale.Connected}}
-                    <div class="net-meta">
+                    <span class="net-meta">
                         {{if .Tailscale.SelfIP}}<span class="net-mono">{{.Tailscale.SelfIP}}</span><span class="net-sep">&middot;</span>{{end}}
                         <span>{{tn $.Lang "dashboard.networks.peers" .Tailscale.PeerCount}}</span>
-                    </div>
+                    </span>
                     {{else}}
-                    <div class="net-meta net-meta-muted">{{t $.Lang "dashboard.networks.notConnected"}}</div>
+                    <span class="net-meta net-meta-muted">{{t $.Lang "dashboard.networks.notConnected"}}</span>
                     {{end}}
-
                     {{if .Tailscale.Installed}}
-                    <div class="tailscale-actions">
+                    <span class="tailscale-actions">
                         {{if .Tailscale.Connected}}
                         <button class="btn btn-sm net-scan" onclick="disconnectTailscale()">{{t $.Lang "dashboard.networks.disconnect"}}</button>
                         {{else}}
                         <button class="btn btn-sm btn-primary net-scan" onclick="connectTailscale()">{{t $.Lang "dashboard.networks.connect"}}</button>
                         {{end}}
-                    </div>
-                    <div id="tailscale-message" class="tailscale-message"></div>
+                    </span>
+                    <span id="tailscale-message" class="tailscale-message"></span>
                     {{end}}
                 </div>
                 {{end}}
@@ -394,6 +375,10 @@ orangutan export out.csv</code></pre>
                 <h3>{{t $.Lang "dashboard.edit.title"}}</h3>
                 <button class="modal-close" onclick="closeModal()">×</button>
             </div>
+            <div class="modal-footer modal-footer-top">
+                <button class="btn" onclick="closeModal()">{{t $.Lang "common.cancel"}}</button>
+                <button class="btn btn-primary" onclick="saveDevice()">{{t $.Lang "dashboard.edit.saveChanges"}}</button>
+            </div>
             <div class="modal-body">
                 <form id="edit-form">
                     <input type="hidden" id="edit-ip" name="ip">
@@ -448,10 +433,6 @@ orangutan export out.csv</code></pre>
                         </label>
                     </div>
                 </form>
-            </div>
-            <div class="modal-footer">
-                <button class="btn" onclick="closeModal()">{{t $.Lang "common.cancel"}}</button>
-                <button class="btn btn-primary" onclick="saveDevice()">{{t $.Lang "dashboard.edit.saveChanges"}}</button>
             </div>
         </div>
     </div>

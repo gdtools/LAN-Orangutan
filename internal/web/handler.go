@@ -525,10 +525,10 @@ func (h *Handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Last change is the newest of the device's latest online/offline log
-		// entry and the last time a scan saw it.
+		// entry and when it was first added.
 		lastChange := lastChanges[d.IP]
-		if d.LastSeen.After(lastChange) {
-			lastChange = d.LastSeen
+		if d.FirstSeen.After(lastChange) {
+			lastChange = d.FirstSeen
 		}
 		lastChangeText := ""
 		var lastChangeUnix int64
@@ -563,8 +563,11 @@ func (h *Handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		deviceViews = append(deviceViews, dv)
 	}
 
-	// Sort by IP
+	// Newest change first by default, with address order breaking ties.
 	sort.Slice(deviceViews, func(i, j int) bool {
+		if deviceViews[i].LastChangeUnix != deviceViews[j].LastChangeUnix {
+			return deviceViews[i].LastChangeUnix > deviceViews[j].LastChangeUnix
+		}
 		return lessIP(deviceViews[i].IP, deviceViews[j].IP)
 	})
 

@@ -690,6 +690,57 @@ func (s *Storage) MergeDevices(discovered []types.Device) error {
 	return err
 }
 
+// ApplyScanPresence updates the online flag from a scan that just finished.
+// Devices the scan found (LastSeen at or after scanStart) are online. Devices
+// that were online before but were not found are offline straight away, but
+// only inside one of the scanned networks: a scan of one network says nothing
+// about devices on another. cidrs is empty when no network was scanned, in
+// which case nothing is marked offline.
+func (s *Storage) ApplyScanPresence(scanStart time.Time, cidrs []string) error {
+	nets := make([]*net.IPNet, 0, len(cidrs))
+	for _, c := range cidrs {
+		if _, n, err := net.ParseCIDR(c); err == nil {
+			nets = append(nets, n)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.syncLocked()
+
+	changed := false
+	for ip, d := range s.devices {
+		if !d.LastSeen.IsZero() && !d.LastSeen.Before(scanStart) {
+			if !d.Online {
+				d.Online = true
+				changed = true
+			}
+			continue
+		}
+		if d.Online && inNets(ip, nets) {
+			d.Online = false
+			changed = true
+		}
+	}
+	if changed {
+		return s.saveDevices()
+	}
+	return nil
+}
+
+// inNets reports whether ip belongs to one of nets.
+func inNets(ip string, nets []*net.IPNet) bool {
+	parsed := net.ParseIP(ip)
+	if parsed == nil {
+		return false
+	}
+	for _, n := range nets {
+		if n.Contains(parsed) {
+			return true
+		}
+	}
+	return false
+}
+
 // MergeScan saves the devices a scan of cidr found. A scan of an IPv6 network
 // reads the neighbour cache, the same source as the IPv6 pass after an IPv4
 // scan, so it goes through MergeIPv6Neighbors and its guards: otherwise every
@@ -734,8 +785,10 @@ func (s *Storage) MergeSupplemental(discovered []types.Device) error {
 				existing.Type = d.Type
 			}
 			existing.LastSeen = now
+			existing.Online = true
 		} else {
 			dev := d
+			dev.Online = true
 			s.addNewDeviceLocked(&dev, now)
 		}
 	}
@@ -786,6 +839,7 @@ func (s *Storage) MergeIPv6Neighbors(discovered []types.Device) error {
 				existing.IPv6 = d.IP
 			}
 			existing.LastSeen = now
+			existing.Online = true
 			changed = true
 			continue
 		}
@@ -795,6 +849,7 @@ func (s *Storage) MergeIPv6Neighbors(discovered []types.Device) error {
 		// address, not a device -- skip it so it cannot accumulate.
 		if !isRandomizedMAC(d.MAC) {
 			dev := d
+			dev.Online = true
 			s.addNewDeviceLocked(&dev, now)
 			changed = true
 		}

@@ -165,18 +165,22 @@ func (h *Handler) startScanJob(networks []string, automatic bool) *scanJob {
 // is rate limited or fails does not abort the job, so one bad interface cannot
 // hide results from the others.
 func (j *scanJob) run(ctx context.Context, h *Handler) {
+	// The networks that completed and the ones that did not, for the ARP-table
+	// pass below.
+	var scannedCIDRs, failedCIDRs []string
+
 	// Tell the webhooks what this scan changed, once it is over.
-	defer notify.Begin(h.store).Finish()
+	scan := notify.Begin(h.store)
+	defer func() {
+		scan.SetNetworks(scannedCIDRs)
+		scan.Finish()
+	}()
 
 	// The storage limits and the service-detection flag live in components
 	// that only learn of a change when told. The Settings page tells them; a
 	// change made with the CLI in another process cannot, so apply what the
 	// state file says before every scan.
 	h.applyLiveSettings()
-
-	// The networks that completed and the ones that did not, for the ARP-table
-	// pass below.
-	var scannedCIDRs, failedCIDRs []string
 
 	for i, cidr := range j.networks {
 		if ctx.Err() != nil {
